@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0e11">
+<title>RAVEN RESQ control</title>
+<meta name="claude:search" content="A phone and laptop control panel for the RAVEN RESQ six-wheel rescue rover. You connect to the rover over Bluetooth or a USB cable, hold arrow buttons to drive it, set its speed and see live distance, temperature, soil, water, motion and tilt readings with alerts. Dark control-room look with orange accents, like a remote-control or robot dashboard app.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0b0e11;--panel:#141a20;--line:#27313b;--ink:#e2e8ed;--mut:#8a96a1;--acc:#ff8a1e;--ok:#5be17a;--warn:#ffbe28;--bad:#ff4a3d;--info:#50c8ff;--cond:"Barlow Condensed","Arial Narrow",sans-serif}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 Barlow,system-ui,sans-serif;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);-webkit-tap-highlight-color:transparent}
+h1,h2{font-family:var(--cond);margin:0;font-weight:700}
+button{font:inherit;color:inherit;cursor:pointer;border:0}
+b{font-variant-numeric:tabular-nums}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{position:sticky;top:0;z-index:5;background:#0e1216;border-bottom:3px solid var(--acc);padding:10px 14px;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+header h1{font-size:30px;color:var(--acc);letter-spacing:.02em;line-height:1}
+header small{color:var(--mut);font-size:13px;display:block}
+.sp{flex:1}
+#pill{display:inline-flex;align-items:center;gap:7px;font:600 14px Barlow,sans-serif;padding:6px 12px;border-radius:99px;background:#1c242c}
+#pill i{width:10px;height:10px;border-radius:50%;background:var(--mut)}
+#pill[data-s=live] i{background:var(--ok);box-shadow:0 0 8px var(--ok)}
+#pill[data-s=stale] i{background:var(--warn)}
+#pill[data-s=demo] i{background:var(--info)}
+.conn{display:flex;gap:8px;flex-wrap:wrap}
+.conn button{min-height:44px;padding:0 16px;border-radius:10px;background:#1f2830;border:1px solid var(--line);font-weight:600}
+.conn button.main{background:var(--acc);color:#141414;border-color:var(--acc)}
+.conn button:focus-visible,.pad button:focus-visible,#stop:focus-visible{outline:3px solid #fff;outline-offset:2px}
+</style>
+<header>
+  <div><h1>RAVEN RESQ</h1><small>C6 BUILT · rover control</small></div>
+  <span id="pill" data-s="off"><i></i><span id="pilltxt">Not connected</span></span>
+  <div class="sp"></div>
+  <div class="conn">
+    <button class="main" id="bBt">Connect Bluetooth</button>
+    <button id="bUsb">USB cable</button>
+    <button id="bDemo">Demo</button>
+    <button id="bOff" hidden>Disconnect</button>
+  </div>
+</header>
+
+<style>
+main{max-width:1180px;margin:0 auto;padding:14px;display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
+#drive{order:2}#readings{order:3}#alertsCard{order:4}
+@media(min-width:900px){main{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);align-items:start}#readings{order:2}#drive{order:3}}
+@media(max-width:899px){.pad{max-width:330px}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px}
+.card h2{font-size:20px;color:var(--acc);margin-bottom:10px;display:flex;justify-content:space-between;align-items:baseline}
+.card h2 small{font:500 13px Barlow,sans-serif;color:var(--mut)}
+#banner{grid-column:1/-1;border-radius:12px;padding:12px 16px;font:700 20px var(--cond);letter-spacing:.02em;background:#1b2a1f;color:var(--ok)}
+#banner[data-l=warn]{background:#3a2e0d;color:var(--warn)}
+#banner[data-l=danger]{background:#4a1512;color:#ff8a80;animation:fl 1s infinite}
+#banner[data-l=info]{background:#10283a;color:var(--info)}
+@keyframes fl{50%{background:#6a1a15}}
+#help{grid-column:1/-1}
+#help p{margin:6px 0;color:var(--mut)}
+#help b{color:var(--ink)}
+</style>
+<main>
+  <div id="banner" data-l="info">Connect to the rover, or press Demo to try the controls.</div>
+  <div class="card" id="help" hidden><h2>Bluetooth is not available here</h2><p id="helptxt"></p></div>
+
+<style>
+.tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.tile{background:#10151a;border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.tile span{display:block;color:var(--mut);font-size:13px}
+.tile b{display:block;font:700 30px/1.1 var(--cond);margin-top:2px}
+.tile b small{font-size:17px;color:var(--mut);font-weight:600}
+.tile[data-l=warn] b{color:var(--warn)}.tile[data-l=danger] b{color:var(--bad)}.tile[data-l=ok] b{color:var(--ok)}
+.tile[data-l=danger]{border-color:var(--bad)}.tile[data-l=warn]{border-color:#6b5414}
+.meter{height:6px;background:#26303a;border-radius:3px;margin-top:7px;overflow:hidden}
+.meter i{display:block;height:100%;width:0;background:var(--info);transition:width .3s}
+.wide{grid-column:1/-1}
+.motors{display:grid;grid-template-columns:auto minmax(0,1fr) 3.2em;gap:6px 10px;align-items:center;font-size:14px;margin-top:6px}
+.mbar{height:12px;background:#26303a;border-radius:6px;position:relative;overflow:hidden}
+.mbar i{position:absolute;top:0;bottom:0;left:50%;width:0;background:var(--ok)}
+.mbar::after{content:"";position:absolute;left:50%;top:0;bottom:0;width:2px;background:#4a5560}
+#age{font-variant-numeric:tabular-nums}
+</style>
+  <section class="card" id="readings">
+    <h2>Live readings <small id="age">no data yet</small></h2>
+    <div class="tiles">
+      <div class="tile wide" id="tDist"><span>Front distance (ultrasonic)</span><b id="vDist">--</b><div class="meter"><i id="mDist"></i></div></div>
+      <div class="tile" id="tIr"><span>IR obstacle</span><b id="vIr">--</b></div>
+      <div class="tile" id="tTemp"><span>Temperature</span><b id="vTemp">--</b><div class="meter"><i id="mTemp"></i></div></div>
+      <div class="tile" id="tSoil"><span>Ground moisture</span><b id="vSoil">--</b><div class="meter"><i id="mSoil"></i></div></div>
+      <div class="tile" id="tWater"><span>Water level</span><b id="vWater">--</b><div class="meter"><i id="mWater"></i></div></div>
+      <div class="tile" id="tPir"><span>PIR motion</span><b id="vPir">--</b></div>
+      <div class="tile" id="tTilt"><span>Tilt</span><b id="vTilt">--</b></div>
+      <div class="tile wide" id="tMove"><span>Motors</span><b id="vMove">--</b>
+        <div class="motors"><span>Left</span><div class="mbar"><i id="mL"></i></div><b id="nL">0</b><span>Right</span><div class="mbar"><i id="mR"></i></div><b id="nR">0</b></div></div>
+    </div>
+  </section>
+
+<style>
+.pad{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;max-width:380px;margin:0 auto;touch-action:none;user-select:none;-webkit-user-select:none}
+.pad button{aspect-ratio:1;border-radius:16px;background:#1f2830;border:1px solid #33404c;font:700 30px var(--cond);display:grid;place-items:center;touch-action:none}
+.pad button.on{background:var(--acc);color:#141414;border-color:var(--acc)}
+.pad button[disabled]{opacity:.4}
+#stop{background:#b3241c;border-color:#e0453b;color:#fff;font-size:22px;letter-spacing:.04em}
+#stop:active{background:#e0453b}
+.row{display:flex;align-items:center;gap:12px;margin-top:16px;flex-wrap:wrap}
+.row label{color:var(--mut);font-size:14px}
+input[type=range]{flex:1;min-width:150px;accent-color:var(--acc);height:44px}
+#spd{font:700 26px var(--cond);width:1.5em;text-align:center}
+.sw{display:flex;align-items:center;gap:10px;min-height:44px;padding:0 14px;border-radius:10px;background:#1f2830;border:1px solid var(--line);font-weight:600}
+.sw i{width:38px;height:22px;border-radius:11px;background:#3a4652;position:relative;transition:background .2s}
+.sw i::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:left .2s}
+.sw[aria-pressed=true] i{background:var(--ok)}.sw[aria-pressed=true] i::after{left:19px}
+.keys{color:var(--mut);font-size:13px;margin:12px 0 0;text-align:center}
+</style>
+  <section class="card" id="drive">
+    <h2>Drive <small>hold a button to move</small></h2>
+    <div class="pad" id="pad">
+      <button data-d="1,-1" aria-label="Forward left">&#8598;</button>
+      <button data-d="1,0" aria-label="Forward">&#9650;</button>
+      <button data-d="1,1" aria-label="Forward right">&#8599;</button>
+      <button data-d="0,-1" aria-label="Spin left">&#9664;</button>
+      <button id="stop" aria-label="Stop">STOP</button>
+      <button data-d="0,1" aria-label="Spin right">&#9654;</button>
+      <button data-d="-1,-1" aria-label="Back left">&#8601;</button>
+      <button data-d="-1,0" aria-label="Back">&#9660;</button>
+      <button data-d="-1,1" aria-label="Back right">&#8600;</button>
+    </div>
+    <div class="row">
+      <label for="speed">Speed</label>
+      <input type="range" id="speed" min="0" max="9" value="6">
+      <b id="spd">6</b>
+    </div>
+    <div class="row">
+      <button class="sw" id="ab" aria-pressed="true"><i></i>Obstacle auto-brake</button>
+      <button class="sw" id="req" aria-pressed="false" style="justify-content:center">Refresh readings</button>
+    </div>
+    <p class="keys">Laptop keys: W A S D or arrows to drive · Space = stop · 0–9 = speed</p>
+  </section>
+
+<style>
+#alerts{list-style:none;margin:0;padding:0}
+#alerts li{padding:8px 0;border-bottom:1px solid var(--line);display:flex;gap:10px}
+#alerts li time{color:var(--mut);font-variant-numeric:tabular-nums;flex:none}
+details{margin-top:10px}
+summary{cursor:pointer;color:var(--mut);min-height:44px;display:flex;align-items:center}
+#log{font:12px/1.45 ui-monospace,Consolas,monospace;color:var(--mut);max-height:220px;overflow:auto;background:#0d1115;border-radius:8px;padding:8px;white-space:pre-wrap;word-break:break-all;margin:0}
+</style>
+  <section class="card" id="alertsCard" style="grid-column:1/-1">
+    <h2>Alerts <small>newest first</small></h2>
+    <ul id="alerts"><li><time>--:--</time><span>No alerts yet.</span></li></ul>
+    <details><summary>Raw data from the rover</summary><pre id="log"></pre></details>
+  </section>
+</main>
+
+<script>
+{
+/* ================= RAVEN RESQ web control =================
+   Talks to the Arduino Nano over Web Serial: Bluetooth (HC-05, SPP) or USB cable.
+   Protocol (see raven_resq_nano.ino):
+     to rover:   "C,<thr -1..1>,<turn -1..1>\n" every 150 ms while a drive button is held
+                 "S\n" stop, "0".."9" speed, "o" auto-brake toggle, "?" readings now
+     from rover: "T,ms,dist,ir,pir,victim,tilt,soilRaw,soilPct,soilWet,waterRaw,waterPct,tempC,pwmL,pwmR,speed,autobrake,braking"
+                 "!! alert text", "# info", "> ack"                                         */
+const SPP = '00001101-0000-1000-8000-00805f9b34fb';
+const FIELDS = ['ms','dist','ir','pir','victim','tilt','soilRaw','soilPct','soilWet','waterRaw','waterPct','temp','pwmL','pwmR','speed','autobrake','braking'];
+const $ = id => document.getElementById(id);
+let link = null;            // {write(str), close()}
+let mode = 'off';           // off | bt | usb | demo
+let data = null, lastRx = 0, drive = [0, 0], lastSent = '', sendTimer = null, wake = null;
+const logLines = [];
+
+/* ---------- helpers ---------- */
+const clock = () => new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+function log(line) { logLines.push(line); if (logLines.length > 120) logLines.shift(); $('log').textContent = logLines.join('\n'); }
+function setPill(state, text) { $('pill').dataset.s = state; $('pilltxt').textContent = text; }
+function banner(text, level) { const b = $('banner'); if (b.textContent !== text) b.textContent = text; b.dataset.l = level; }
+const alerts = [];
+function addAlert(text, level) {
+  if (alerts.length && alerts[0].text === text) return;
+  alerts.unshift({ t: clock(), text, level }); alerts.length = Math.min(alerts.length, 30);
+  const ul = $('alerts'); ul.textContent = '';
+  for (const a of alerts) {
+    const li = document.createElement('li'), tm = document.createElement('time'), sp = document.createElement('span');
+    tm.textContent = a.t; sp.textContent = a.text; sp.style.color = { danger: 'var(--bad)', warn: 'var(--warn)', ok: 'var(--ok)' }[a.level] || 'var(--ink)';
+    li.append(tm, sp); ul.append(li);
+  }
+  if (level === 'danger' && navigator.vibrate) try { navigator.vibrate([120, 60, 120]); } catch (e) {}
+}
+function parseT(line) {
+  const p = line.trim().split(',');
+  if (p[0] !== 'T' || p.length !== FIELDS.length + 1) return null;
+  const d = {};
+  for (let i = 0; i < FIELDS.length; i++) { const v = Number(p[i + 1]); if (Number.isNaN(v)) return null; d[FIELDS[i]] = v; }
+  return d;
+}
+
+/* ---------- incoming lines ---------- */
+let prevFlags = {};
+function onLine(line) {
+  line = line.replace(/\r$/, '');
+  if (!line) return;
+  log(line);
+  const d = parseT(line);
+  if (d) { data = d; lastRx = performance.now(); render(); checkFlags(d); return; }
+  if (line.startsWith('!!')) addAlert(line.slice(2).trim(), 'danger');
+}
+function checkFlags(d) {        // alerts derived from readings (in case a "!!" line was missed)
+  const f = { tilt: d.tilt, hot: d.temp >= 50, water: d.waterRaw >= 300, victim: d.victim, brake: d.braking };
+  if (f.tilt && !prevFlags.tilt) addAlert('Rover tilted - forward drive blocked', 'danger');
+  if (f.hot && !prevFlags.hot) addAlert('High temperature ' + d.temp.toFixed(1) + ' °C', 'danger');
+  if (f.water && !prevFlags.water) addAlert('Water detected (' + d.waterPct + ' %)', 'warn');
+  if (f.victim && !prevFlags.victim) addAlert('PIR motion while stopped - possible person', 'danger');
+  if (f.brake && !prevFlags.brake) addAlert('Obstacle ahead - auto-brake (' + d.dist + ' cm)', 'warn');
+  prevFlags = f;
+}
+
+/* ---------- render readings ---------- */
+function tile(id, value, level, meterId, frac) {
+  const t = $(id); t.dataset.l = level || '';
+  const b = t.querySelector('b'); if (b.innerHTML !== value) b.innerHTML = value;
+  if (meterId) { const m = $(meterId); m.style.width = Math.max(0, Math.min(1, frac)) * 100 + '%'; m.style.background = { danger: 'var(--bad)', warn: 'var(--warn)', ok: 'var(--ok)' }[level] || 'var(--info)'; }
+}
+function motorBar(el, num, pwm) {
+  const f = Math.max(-1, Math.min(1, pwm / 255));
+  el.style.width = Math.abs(f) * 50 + '%'; el.style.left = f >= 0 ? '50%' : (50 + f * 50) + '%';
+  el.style.background = f >= 0 ? 'var(--ok)' : 'var(--warn)'; num.textContent = pwm;
+}
+function moveText(d) {
+  const l = d.pwmL, r = d.pwmR;
+  if (!l && !r) return d.braking ? 'Stopped - obstacle' : 'Stopped';
+  if (l > 0 && r > 0) return l > r ? 'Forward right' : l < r ? 'Forward left' : 'Forward';
+  if (l < 0 && r < 0) return l < r ? 'Back right' : l > r ? 'Back left' : 'Reverse';
+  return l > 0 ? 'Spin right' : 'Spin left';
+}
+function render() {
+  const d = data; if (!d) return;
+  const dl = d.dist < 20 ? 'danger' : d.dist < 40 ? 'warn' : 'ok';
+  tile('tDist', d.dist >= 400 ? 'Clear <small>400+ cm</small>' : d.dist + ' <small>cm</small>', dl, 'mDist', d.dist / 200);
+  tile('tIr', d.ir ? 'OBSTACLE' : 'Clear', d.ir ? 'warn' : 'ok');
+  tile('tTemp', d.temp.toFixed(1) + ' <small>°C</small>', d.temp >= 50 ? 'danger' : d.temp >= 40 ? 'warn' : '', 'mTemp', (d.temp - 15) / 50);
+  tile('tSoil', d.soilPct + ' <small>% ' + (d.soilWet ? 'wet' : 'dry') + '</small>', d.soilWet ? 'warn' : '', 'mSoil', d.soilPct / 100);
+  tile('tWater', d.waterPct + ' <small>%</small>', d.waterRaw >= 300 ? 'warn' : '', 'mWater', d.waterPct / 100);
+  tile('tPir', d.victim ? 'PERSON?' : d.pir ? 'Motion' : 'None', d.victim ? 'danger' : d.pir ? 'warn' : '');
+  tile('tTilt', d.tilt ? 'TILTED' : 'Level', d.tilt ? 'danger' : 'ok');
+  tile('tMove', moveText(d) + ' <small>· speed ' + d.speed + '</small>', d.braking ? 'warn' : '');
+  motorBar($('mL'), $('nL'), d.pwmL); motorBar($('mR'), $('nR'), d.pwmR);
+  if (document.activeElement !== $('speed')) { $('speed').value = d.speed; $('spd').textContent = d.speed; }
+  $('ab').setAttribute('aria-pressed', d.autobrake ? 'true' : 'false');
+}
+function status() {
+  const age = (performance.now() - lastRx) / 1000;
+  if (mode === 'off') { setPill('off', 'Not connected'); $('age').textContent = 'no data yet'; return; }
+  const live = lastRx && age < 2;
+  setPill(mode === 'demo' ? 'demo' : live ? 'live' : 'stale', mode === 'demo' ? 'Demo rover' : (live ? 'Live' : 'Waiting for data') + ' · ' + (mode === 'bt' ? 'Bluetooth' : 'USB'));
+  $('age').textContent = lastRx ? (age < 1 ? 'updated just now' : 'updated ' + age.toFixed(0) + ' s ago') : 'waiting...';
+  const d = data;
+  if (!live) banner(mode === 'demo' ? 'Demo running' : 'Connected - waiting for the rover to send data...', 'info');
+  else if (d.tilt) banner('ROVER TILTED - forward drive blocked', 'danger');
+  else if (d.temp >= 50) banner('HIGH TEMPERATURE ' + d.temp.toFixed(1) + ' °C', 'danger');
+  else if (d.victim) banner('PIR MOTION - possible person nearby', 'danger');
+  else if (d.braking) banner('OBSTACLE AHEAD - auto-brake (' + d.dist + ' cm)', 'warn');
+  else if (d.waterRaw >= 300) banner('WATER DETECTED', 'warn');
+  else if (d.soilWet) banner('Wet / muddy ground', 'warn');
+  else banner('All clear', 'ok');
+}
+setInterval(status, 500);
+
+/* ---------- sending ---------- */
+function send(s) { if (link) link.write(s).catch(e => { log('# send failed: ' + e.message); }); }
+function setDrive(thr, turn) {
+  drive = [thr, turn];
+  for (const b of document.querySelectorAll('#pad [data-d]')) b.classList.toggle('on', b.dataset.d === thr + ',' + turn);
+  if (thr || turn) { pushDrive(); if (!sendTimer) sendTimer = setInterval(pushDrive, 150); }
+  else stopDrive();
+}
+function pushDrive() { if (drive[0] || drive[1]) send('C,' + drive[0] + ',' + drive[1] + '\n'); }
+function stopDrive() {
+  drive = [0, 0]; clearInterval(sendTimer); sendTimer = null;
+  for (const b of document.querySelectorAll('#pad [data-d]')) b.classList.remove('on');
+  send('S\n'); setTimeout(() => send('S\n'), 120);           // twice: SoftwareSerial may miss one byte
+}
+
+/* ---------- drive pad (touch / mouse) ---------- */
+let activePointer = null;
+for (const b of document.querySelectorAll('#pad [data-d]')) {
+  const [t, r] = b.dataset.d.split(',').map(Number);
+  b.addEventListener('pointerdown', e => { e.preventDefault(); activePointer = e.pointerId; setDrive(t, r); });
+  for (const ev of ['pointerup', 'pointercancel', 'pointerleave', 'lostpointercapture'])
+    b.addEventListener(ev, e => { if (e.pointerId === activePointer) { activePointer = null; stopDrive(); } });
+  b.addEventListener('contextmenu', e => e.preventDefault());
+}
+$('stop').addEventListener('pointerdown', e => { e.preventDefault(); activePointer = null; stopDrive(); });
+$('stop').addEventListener('click', () => stopDrive());
+$('speed').addEventListener('input', e => { $('spd').textContent = e.target.value; send(e.target.value + '\n'); });
+$('ab').addEventListener('click', () => { const on = $('ab').getAttribute('aria-pressed') !== 'true'; $('ab').setAttribute('aria-pressed', on); send('o\n'); });
+$('req').addEventListener('click', () => send('?\n'));
+
+/* ---------- keyboard (laptop) ---------- */
+const held = new Set();
+function keyDrive() {
+  const thr = (held.has('w') || held.has('arrowup') ? 1 : 0) - (held.has('s') || held.has('arrowdown') ? 1 : 0);
+  const turn = (held.has('d') || held.has('arrowright') ? 1 : 0) - (held.has('a') || held.has('arrowleft') ? 1 : 0);
+  if (thr !== drive[0] || turn !== drive[1]) setDrive(thr, turn);
+}
+addEventListener('keydown', e => {
+  const k = e.key.toLowerCase();
+  if (e.target.tagName === 'INPUT' && k !== ' ') return;
+  if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) { e.preventDefault(); if (!e.repeat) { held.add(k); keyDrive(); } }
+  else if (k === ' ') { e.preventDefault(); held.clear(); stopDrive(); }
+  else if (/^[0-9]$/.test(k)) { $('speed').value = k; $('spd').textContent = k; send(k + '\n'); }
+});
+addEventListener('keyup', e => { const k = e.key.toLowerCase(); if (held.delete(k)) keyDrive(); });
+addEventListener('blur', () => { held.clear(); if (drive[0] || drive[1]) stopDrive(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && (drive[0] || drive[1])) stopDrive(); });
+
+/* ---------- Web Serial connection ---------- */
+function explain(msg) { $('help').hidden = false; $('helptxt').innerHTML = msg; }
+async function connect(kind) {
+  if (!('serial' in navigator)) {
+    explain('This browser cannot talk to the rover. Use <b>Chrome on Android</b> (keep it up to date) or <b>Chrome / Edge on a laptop</b>, ' +
+      'and open this page from its own web address (for example your GitHub Pages link), not inside another app. Pair the <b>HC-05</b> in the phone\'s Bluetooth settings first (PIN 1234). ' +
+      'You can still press <b>Demo</b> to try the controls.');
+    return;
+  }
+  await disconnect();
+  let port;
+  try {
+    if (kind === 'bt') {
+      try { port = await navigator.serial.requestPort({ filters: [{ bluetoothServiceClassId: SPP }], allowedBluetoothServiceClassIds: [SPP] }); }
+      catch (e) { if (e.name === 'NotFoundError') throw e; port = await navigator.serial.requestPort({ allowedBluetoothServiceClassIds: [SPP] }); }
+    } else port = await navigator.serial.requestPort();
+    await port.open({ baudRate: kind === 'bt' ? 9600 : 115200 });
+  } catch (e) {
+    if (e.name === 'NotFoundError') { banner('No device chosen. Pair the HC-05 first (PIN 1234), then try again.', 'warn'); return; }
+    if (e.name === 'SecurityError') { explain('Bluetooth access is blocked in this preview window. Open the app from its own web address (your GitHub Pages link) in Chrome. <b>Demo</b> works here.'); return; }
+    banner('Could not connect: ' + e.message, 'danger'); return;
+  }
+  const enc = new TextEncoder(), writer = port.writable.getWriter();
+  let reading = true, reader = null;
+  link = {
+    write: s => writer.write(enc.encode(s)),
+    close: async () => { reading = false; try { await reader?.cancel(); } catch (e) {} try { writer.releaseLock(); } catch (e) {} try { await port.close(); } catch (e) {} }
+  };
+  mode = kind; lastRx = 0; data = null; uiConnected(true);
+  addAlert('Connected over ' + (kind === 'bt' ? 'Bluetooth' : 'USB cable'), 'ok');
+  try { wake = await navigator.wakeLock?.request('screen'); } catch (e) {}
+  port.addEventListener?.('disconnect', () => { if (mode === kind) { addAlert('Rover disconnected', 'danger'); disconnect(); } });
+  send('?\n');
+  (async () => {
+    const dec = new TextDecoder(); let buf = '';
+    while (reading && port.readable) {
+      reader = port.readable.getReader();
+      try {
+        for (;;) {
+          const { value, done } = await reader.read(); if (done) break;
+          buf += dec.decode(value, { stream: true });
+          const lines = buf.split('\n'); buf = lines.pop();
+          for (const l of lines) onLine(l);
+        }
+      } catch (e) { if (reading) log('# read error: ' + e.message); }
+      finally { try { reader.releaseLock(); } catch (e) {} }
+      if (!reading) break;
+    }
+  })();
+}
+async function disconnect() {
+  if (drive[0] || drive[1]) stopDrive();
+  const l = link; link = null;
+  if (demoTimer) { clearInterval(demoTimer); demoTimer = null; }
+  if (l) { try { await l.write('S\n'); } catch (e) {} await l.close(); }
+  try { await wake?.release(); } catch (e) {} wake = null;
+  mode = 'off'; lastRx = 0; uiConnected(false);
+}
+function uiConnected(on) {
+  $('bOff').hidden = !on; for (const id of ['bBt', 'bUsb', 'bDemo']) $(id).hidden = on;
+  for (const b of document.querySelectorAll('#pad button')) b.disabled = !on;
+  if (!on) banner('Connect to the rover, or press Demo to try the controls.', 'info');
+}
+
+/* ---------- demo rover (no hardware) ---------- */
+let demoTimer = null;
+function startDemo() {
+  disconnect().then(() => {
+    const st = { cmd: [0, 0], until: 0, speed: 6, ab: 1, l: 0, r: 0, t0: performance.now() };
+    link = { write: async s => {
+      for (const ln of s.split('\n')) {
+        if (ln.startsWith('C,')) { const p = ln.split(','); st.cmd = [+p[1], +p[2]]; st.until = performance.now() + 600; }
+        else if (ln === 'S') st.cmd = [0, 0];
+        else if (/^[0-9]$/.test(ln)) st.speed = +ln;
+        else if (ln === 'o') st.ab ^= 1;
+      }
+    }, close: async () => {} };
+    mode = 'demo'; uiConnected(true); addAlert('Demo rover started (simulated data)', 'ok');
+    demoTimer = setInterval(() => {
+      const t = (performance.now() - st.t0) / 1000;
+      let [thr, turn] = performance.now() < st.until ? st.cmd : [0, 0];
+      const dist = Math.round(110 + 95 * Math.sin(t / 5)), brake = st.ab && thr > 0 && dist < 20;
+      if (brake) thr = 0;
+      const sp = 100 + st.speed * 17;
+      let l = thr === 0 ? turn : thr + .4 * turn, r = thr === 0 ? -turn : thr - .4 * turn; const m = Math.max(1, Math.abs(l), Math.abs(r));
+      st.l = Math.round(l / m * sp); st.r = Math.round(r / m * sp);
+      const water = Math.max(0, Math.round(380 * Math.sin(t / 11))), temp = 31 + 5 * Math.sin(t / 13) + Math.random() * .3;
+      const soil = Math.round(40 + 30 * Math.sin(t / 9)), pir = (t % 24) > 20 ? 1 : 0, still = !st.l && !st.r;
+      onLine(['T', Math.round(t * 1000), dist, dist < 25 ? 1 : 0, pir, pir && still ? 1 : 0, 0, 700, soil, soil >= 60 ? 1 : 0, water, Math.round(water / 7), temp.toFixed(1), st.l, st.r, st.speed, st.ab, brake ? 1 : 0].join(','));
+    }, 500);
+  });
+}
+
+$('bBt').addEventListener('click', () => connect('bt'));
+$('bUsb').addEventListener('click', () => connect('usb'));
+$('bDemo').addEventListener('click', startDemo);
+$('bOff').addEventListener('click', () => { addAlert('Disconnected', 'warn'); disconnect(); });
+uiConnected(false);
+window.__raven = { onLine, parseT, get data() { return data; }, setDrive, stopDrive };
+}
+</script>
+</body>
+</html>
